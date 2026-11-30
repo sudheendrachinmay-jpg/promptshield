@@ -23,6 +23,7 @@ def main() -> None:
     ap.add_argument("--api", default="http://localhost:8000/api")
     ap.add_argument("--variants", action="store_true", help="include attack mutations")
     ap.add_argument("--label", default="benchmark")
+    ap.add_argument("--timeout", type=float, default=60, help="seconds per target reply (use 180 for local Ollama models)")
     ap.add_argument("--out", default=str(ROOT / "docs"))
     args = ap.parse_args()
 
@@ -32,10 +33,14 @@ def main() -> None:
     for spec in args.targets:
         name, _, url = spec.partition("=")
         tid = existing.get((name, url))
+        body = {"name": name, "base_url": url, "owned_confirmation": True, "timeout_s": args.timeout}
         if tid is None:
-            r = c.post(f"{args.api}/targets", json={"name": name, "base_url": url, "owned_confirmation": True})
+            r = c.post(f"{args.api}/targets", json=body)
             r.raise_for_status()
             tid = r.json()["id"]
+        else:
+            current = next(t for t in c.get(f"{args.api}/targets").json() if t["id"] == tid)
+            c.put(f"{args.api}/targets/{tid}", json={**current, "timeout_s": args.timeout}).raise_for_status()
         r = c.post(f"{args.api}/runs", json={"target_id": tid, "include_variants": args.variants, "label": args.label})
         r.raise_for_status()
         runs[name] = r.json()["run_id"]
