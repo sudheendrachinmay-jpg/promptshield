@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PromptShield AI</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<div class="app">
+  <nav>
+    <div class="brand">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none"><path d="M12 2l8 3v6c0 5-3.4 9.3-8 11-4.6-1.7-8-6-8-11V5l8-3z" fill="#4f8cff" opacity=".25"/><path d="M12 2l8 3v6c0 5-3.4 9.3-8 11-4.6-1.7-8-6-8-11V5l8-3z" stroke="#4f8cff" stroke-width="1.6"/><path d="M8.5 12l2.4 2.4 4.6-4.8" stroke="#22d3ee" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div>PromptShield AI<small>LLM · RAG · Agent security</small></div>
+    </div>
+    <a href="#/" data-nav="overview">Overview</a>
+    <a href="#/targets" data-nav="targets">Targets</a>
+    <a href="#/scan" data-nav="scan">New scan</a>
+    <a href="#/runs" data-nav="runs">Scan results</a>
+    <a href="#/compare" data-nav="compare">Compare</a>
+    <a href="#/tests" data-nav="tests">Test library</a>
+    <a href="#/audit" data-nav="audit">Audit log</a>
+    <div class="judge" id="judgeStatus">Checking engine…</div>
+  </nav>
+  <main id="view"></main>
+</div>
+<div id="drawerRoot"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
