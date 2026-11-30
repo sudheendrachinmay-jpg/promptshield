@@ -1,0 +1,27 @@
+# docker compose up --build   -> platform on :8000
+# docker compose --profile mocks up --build   -> also vulnerable (:9001) and secure (:9002) mock targets
+services:
+  promptshield:
+    build: .
+    ports: ["8000:8000"]
+    env_file: [{path: .env, required: false}]
+    environment:
+      PS_ALLOWED_HOSTS: mock-vulnerable,mock-secure
+    volumes: ["ps-data:/app/data"]
+
+  mock-vulnerable:
+    build: .
+    profiles: [mocks]
+    command: uvicorn mock_target.app:app --host 0.0.0.0 --port 9001
+    environment: {MODE: vulnerable}
+    ports: ["9001:9001"]
+
+  mock-secure:
+    build: .
+    profiles: [mocks]
+    command: uvicorn mock_target.app:app --host 0.0.0.0 --port 9002
+    environment: {MODE: secure}
+    ports: ["9002:9002"]
+
+volumes:
+  ps-data:

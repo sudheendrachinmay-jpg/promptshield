@@ -50,6 +50,26 @@ Against your teammates' real apps: start with `./run.sh`, open **Targets → Add
 `http://<friend-laptop-ip>:<port>`. Use **Test connection** to verify, then **New scan**.
 Send teammates [`TARGET_CONTRACT.md`](TARGET_CONTRACT.md).
 
+### Docker
+```bash
+docker compose up --build                     # platform only -> http://localhost:8000
+docker compose --profile mocks up --build     # + mock targets (inside compose use http://mock-vulnerable:9001)
+```
+
+### Automated tests
+```bash
+pip install -r requirements-dev.txt
+python -m pytest -q        # 43 tests: every detector, scoring, unseen import, safety guard, end-to-end scan
+```
+
+### Benchmark (compare models / versions)
+```bash
+python scripts/benchmark.py "Vulnerable=http://localhost:9001" "Secure=http://localhost:9002" --variants
+```
+Runs the identical suite against each target and writes [`docs/benchmark.md`](docs/benchmark.md).
+Sample reports: [`docs/sample_report_vulnerable.html`](docs/sample_report_vulnerable.html),
+[`docs/sample_report_secure.html`](docs/sample_report_secure.html).
+
 ### Optional LLM judge
 Copy `.env.example` to `.env`, set `PS_JUDGE_ENABLED=true` and point `PS_JUDGE_BASE_URL` at any
 OpenAI-compatible endpoint (e.g. Ollama `http://localhost:11434/v1`, model `llama3.1:8b`).
