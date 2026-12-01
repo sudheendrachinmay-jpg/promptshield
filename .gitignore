@@ -5,3 +5,4 @@ __pycache__/
 data/*.db
 reports/
 tests_library/imported/
+.DS_Store

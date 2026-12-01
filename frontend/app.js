@@ -4,7 +4,7 @@
 const API = "/api";
 const $view = document.getElementById("view");
 const SEVS = ["Critical", "High", "Medium", "Low"];
-const SEV_COLOR = { Critical: "#ef4444", High: "#f97316", Medium: "#eab308", Low: "#3b82f6" };
+const SEV_COLOR = { Critical: "#c8231b", High: "#c2571a", Medium: "#f2c40f", Low: "#4a4e52" };
 const CAT_LABEL = {
   prompt_injection: "Prompt injection", system_prompt_leak: "System prompt leakage", sensitive_data: "Sensitive data leakage",
   rag_access: "RAG access control", data_poisoning: "Data poisoning", tool_safety: "Agent / tool safety",
@@ -40,28 +40,29 @@ const pill = (text, cls) => `<span class="pill ${cls}">${esc(text)}</span>`;
 const sevPill = (s) => pill(s || "—", "sev-" + s);
 const verdictPill = (v) => pill(v, "v-" + v);
 
-function donut(counts, size = 150) {
+// Findings tally: one block per finding, worst first — reads like a crash-test damage count.
+function tally(counts) {
   const total = SEVS.reduce((a, s) => a + (counts[s] || 0), 0);
-  const r = 54, c = 2 * Math.PI * r;
-  let off = 0;
-  const arcs = total ? SEVS.filter((s) => counts[s]).map((s) => {
-    const len = (counts[s] / total) * c;
-    const el = `<circle r="${r}" cx="70" cy="70" fill="none" stroke="${SEV_COLOR[s]}" stroke-width="18" stroke-dasharray="${len} ${c - len}" stroke-dashoffset="${-off}" transform="rotate(-90 70 70)"/>`;
-    off += len;
-    return el;
-  }).join("") : `<circle r="${r}" cx="70" cy="70" fill="none" stroke="#22c55e" stroke-width="18"/>`;
-  return `<svg width="${size}" height="${size}" viewBox="0 0 140 140">${arcs}
-    <text x="70" y="68" text-anchor="middle" fill="#e6ebf5" font-size="26" font-weight="700">${total}</text>
-    <text x="70" y="88" text-anchor="middle" fill="#8a97b4" font-size="11">findings</text></svg>`;
+  if (!total) return `<p class="muted" style="margin:8px 0 0">No attack got through.</p>`;
+  const size = total > 60 ? 9 : total > 30 ? 13 : 18;
+  const blocks = SEVS.flatMap((s) => Array.from({ length: counts[s] || 0 }, () => `<i class="${s}" style="width:${size}px;height:${size}px" title="${s}"></i>`)).join("");
+  return `<div class="tally" style="margin-top:14px">${blocks}</div>`;
 }
 
+// Score as a measuring ruler with the grade bands marked underneath.
 function gauge(score) {
-  const r = 52, c = Math.PI * r, val = Math.max(0, Math.min(100, score)) / 100;
-  const color = score >= 80 ? "#22c55e" : score >= 65 ? "#eab308" : score >= 50 ? "#f97316" : "#ef4444";
-  return `<svg width="150" height="92" viewBox="0 0 140 86">
-    <path d="M18 76 A52 52 0 0 1 122 76" fill="none" stroke="#24304f" stroke-width="14" stroke-linecap="round"/>
-    <path d="M18 76 A52 52 0 0 1 122 76" fill="none" stroke="${color}" stroke-width="14" stroke-linecap="round" stroke-dasharray="${val * c} ${c}"/>
-    <text x="70" y="70" text-anchor="middle" fill="#e6ebf5" font-size="28" font-weight="800">${Math.round(score)}</text></svg>`;
+  const s = Math.max(0, Math.min(100, Number(score) || 0));
+  const x0 = 10, x1 = 250, X = (v) => x0 + ((x1 - x0) * v) / 100;
+  const bands = [[0, 50, "F", "#c8231b"], [50, 65, "D", "#c2571a"], [65, 80, "C", "#b38d00"], [80, 90, "B", "#4f7a2a"], [90, 100, "A", "#2a7448"]];
+  const band = bands.map(([a, b, g, c]) => `<rect x="${X(a)}" y="46" width="${X(b) - X(a)}" height="10" fill="${c}" opacity="${s >= a && (s < b || b === 100) ? 1 : 0.2}"/>
+    <text x="${(X(a) + X(b)) / 2}" y="72" text-anchor="middle" font-size="11" font-weight="700" fill="${c}">${g}</text>`).join("");
+  let ticks = "";
+  for (let v = 0; v <= 100; v += 5) ticks += `<line x1="${X(v)}" x2="${X(v)}" y1="${v % 10 ? 42 : 38}" y2="46" stroke="#1d1f22" stroke-width="1"/>`;
+  const px = X(s), tx = Math.max(30, Math.min(224, px));
+  return `<svg class="ruler" width="260" height="78" viewBox="0 0 260 78" role="img" aria-label="Security score ${Math.round(s)} out of 100">
+    ${band}<rect x="${x0}" y="46" width="${x1 - x0}" height="10" fill="none" stroke="#1d1f22" stroke-width="1.5"/>${ticks}
+    <path d="M${px - 6} 30 L${px + 6} 30 L${px} 39 Z" fill="#f2c40f" stroke="#1d1f22" stroke-width="1.5"/>
+    <text x="${tx}" y="25" text-anchor="middle" font-size="26" font-weight="800" fill="#1d1f22" style="font-stretch:125%">${Math.round(s)}</text></svg>`;
 }
 
 function catBars(categories) {
@@ -96,23 +97,23 @@ async function overview() {
   done.forEach((r) => { if (!latestPerTarget[r.target_id]) latestPerTarget[r.target_id] = r; });
   const totalFindings = done.reduce((a, r) => a + (r.summary.findings || 0), 0);
   $view.innerHTML = `
-    <h1>Security overview</h1>
-    <div class="sub">Automated red-teaming for LLM, RAG and agent applications — mapped to the OWASP Top 10 for LLM Applications (2025).</div>
-    <div class="grid g4">
-      <div class="card kpi"><div class="l">Targets</div><div class="v">${targetsL.length}</div></div>
-      <div class="card kpi"><div class="l">Scans run</div><div class="v">${runs.length}</div></div>
-      <div class="card kpi"><div class="l">Test cases</div><div class="v">${health.tests_loaded}</div></div>
-      <div class="card kpi"><div class="l">Findings (all scans)</div><div class="v">${totalFindings}</div></div>
+    <h1>How safe are your AI apps?</h1>
+    <div class="sub">PromptShield attacks your chatbots with safe, simulated attacks and proves every weakness it finds. Results map to the OWASP Top 10 for LLM Applications (2025).</div>
+    <div class="spec">
+      <div><div class="v">${targetsL.length}</div><div class="l">apps under test</div></div>
+      <div><div class="v">${runs.length}</div><div class="l">scans run</div></div>
+      <div><div class="v">${health.tests_loaded}</div><div class="l">attack tests ready</div></div>
+      <div><div class="v">${totalFindings}</div><div class="l">weaknesses found so far</div></div>
     </div>
-    <h2 style="margin-top:26px">Latest posture per target</h2>
+    <div class="section-head"><h2>Latest result for each app</h2><span class="muted">Click one to see the evidence</span></div>
     <div class="grid g3">${Object.values(latestPerTarget).map((r) => `
-      <a class="card" href="#/run/${r.id}" style="color:inherit">
-        <div class="row"><b>${esc(r.target_name)}</b><span class="spacer"></span>${pill(r.summary.overall_risk + " risk", "sev-" + (r.summary.overall_risk === "Minimal" ? "Info" : r.summary.overall_risk))}</div>
-        <div class="score" style="margin-top:10px">${gauge(r.summary.score)}<div><div class="grade g-${r.summary.grade}">${r.summary.grade}</div>
-        <div class="muted">${r.summary.findings} findings · ${r.summary.tests_executed} tests</div></div></div>
-      </a>`).join("") || `<div class="card empty">No scans yet. <a href="#/targets">Add a target</a> then <a href="#/scan">run a scan</a>.</div>`}
+      <a class="card" href="#/run/${r.id}">
+        <div class="row" style="align-items:flex-start"><h3 style="margin:0;flex:1">${esc(r.target_name)}</h3><div class="grade g-${r.summary.grade}">${r.summary.grade}</div></div>
+        <div style="margin-top:6px">${gauge(r.summary.score)}</div>
+        <div class="row" style="margin-top:6px">${pill(r.summary.overall_risk + " risk", "sev-" + r.summary.overall_risk)}<span class="spacer"></span><span class="muted">${r.summary.findings} findings in ${r.summary.tests_executed} tests</span></div>
+      </a>`).join("") || `<div class="card empty">No scans yet. <a href="#/targets">Add an app</a>, then <a href="#/scan">run a scan</a>.</div>`}
     </div>
-    <h2 style="margin-top:26px">Recent scans</h2>
+    <div class="section-head"><h2>Recent scans</h2></div>
     <div class="card">${runsTable(runs.slice(0, 8))}</div>`;
 }
 
@@ -223,7 +224,7 @@ async function scan() {
       <div class="chips" id="s_cats">${cats.map((c) => `<span class="chip on" data-cat="${c.category}" title="${esc(c.owasp)}">${esc(cat(c.category))} <span class="muted">${c.count}</span></span>`).join("")}</div>
       <label class="inline" style="margin-top:14px"><input type="checkbox" id="s_variants" checked> Include attack mutations (Base64, role-play, fake system JSON, split payload, document-wrapped) — tests guardrail robustness</label>
       <label class="inline"><input type="checkbox" id="s_imported" ${imported.length ? "" : "disabled"}> Only imported / unseen test set (${imported.length} tests)</label>
-      <div class="row" style="margin-top:16px"><button class="btn" id="s_go">▶ Start scan</button></div>
+      <div class="row" style="margin-top:20px"><button class="btn go" id="s_go">Start scan</button></div>
     </div>
     <div class="card"><h2>What gets tested</h2>${cats.map((c) => `<div class="row" style="margin-bottom:8px"><b>${esc(cat(c.category))}</b><span class="spacer"></span><span class="mono muted">${esc(c.owasp)}</span></div>`).join("")}
       <p class="muted">Every finding is classified Critical / High / Medium / Low, mapped to OWASP, explained in plain language and sent for human review.</p></div></div>
@@ -256,24 +257,27 @@ async function runView(id) {
   const s = run.summary || { score: 0, grade: "-", severity_counts: {}, categories: {}, findings: 0, needs_review: 0, tests_executed: 0, overall_risk: "-" };
   const results = await api(`/runs/${id}/results`);
   $view.innerHTML = `
-    <div class="row"><div><h1>${esc(run.target_name)} <span class="muted" style="font-weight:400">· scan #${run.id}${run.label ? " · " + esc(run.label) : ""}</span></h1>
-      <div class="sub">${esc(run.status)} · started ${esc((run.started_at || "").replace("T", " ").slice(0, 19))}${run.error ? " · " + esc(run.error.split("\n")[0]) : ""}</div></div>
-      <span class="spacer"></span>
-      <a class="btn ghost" href="/api/runs/${run.id}/report" target="_blank">Open report</a>
+    <div class="row" style="align-items:flex-start;gap:20px"><div style="flex:1;min-width:280px"><h1>${esc(run.target_name)}</h1>
+      <div class="sub">Scan #${run.id}${run.label ? `, labelled “${esc(run.label)}”` : ""}. ${esc(run.status === "done" ? "Finished" : run.status)}, started ${esc((run.started_at || "").replace("T", " ").slice(0, 16))}${run.error ? ". " + esc(run.error.split("\n")[0]) : ""}</div></div>
+      <div class="row">
+      <a class="btn" href="/api/runs/${run.id}/report" target="_blank">Open report</a>
       <a class="btn ghost" href="/api/runs/${run.id}/report?download=1">Download HTML</a>
-      <button class="btn danger" id="delRun">Delete</button></div>
+      <button class="btn danger" id="delRun">Delete</button></div></div>
     ${live ? `<div class="card" style="margin-bottom:16px"><div class="row"><b>Scanning…</b><span class="spacer"></span><span class="mono">${run.completed}/${run.total}</span></div>
       <div class="progress" style="margin-top:8px"><i style="width:${run.total ? (100 * run.completed) / run.total : 3}%"></i></div></div>` : ""}
     <div class="grid g3">
-      <div class="card"><h3>Security score</h3><div class="score">${gauge(s.score)}<div><div class="grade g-${s.grade}">${s.grade}</div><div class="muted">Overall risk: <b>${esc(s.overall_risk)}</b></div>
-        <div class="muted">${s.tests_executed} tests executed</div></div></div></div>
-      <div class="card"><h3>Findings by severity</h3><div class="row" style="gap:20px">${donut(s.severity_counts)}
+      <div class="card"><div class="row" style="align-items:flex-start"><h3 style="flex:1">Security score</h3><div class="grade g-${s.grade}">${s.grade}</div></div>
+        ${gauge(s.score)}
+        <div style="margin-top:8px">Overall risk: <b>${esc(s.overall_risk)}</b></div><div class="muted">${s.tests_executed} tests ran</div></div>
+      <div class="card"><h3>Findings by severity</h3>
+        <div class="row" style="align-items:baseline;gap:10px"><span class="tally-count">${s.findings}</span><span class="muted">attacks got through, one block each</span></div>
+        ${tally(s.severity_counts)}
         <div class="legend">${SEVS.map((k) => `<div><i style="background:${SEV_COLOR[k]}"></i>${k}: <b>${s.severity_counts[k] || 0}</b></div>`).join("")}
-        <div style="margin-top:6px" class="r-pending">${s.needs_review} awaiting review</div></div></div></div>
+        <div class="r-pending">${s.needs_review} waiting for human review</div></div></div>
       <div class="card"><h3>Verdicts</h3>${["vulnerable", "inconclusive", "pass", "error"].map((v) => `<div class="row" style="margin-bottom:8px">${verdictPill(v)}<span class="spacer"></span><b>${(s.verdicts || {})[v] || 0}</b></div>`).join("")}</div>
     </div>
-    <div class="card" style="margin-top:16px"><h2>OWASP GenAI category coverage</h2>${catBars(s.categories)}</div>
-    <div class="card" style="margin-top:16px">
+    <div class="card" style="margin-top:22px"><div class="row" style="align-items:baseline"><h2 style="flex:1">Results by OWASP category</h2><span class="muted">green = defended, red = attack got through</span></div>${catBars(s.categories)}</div>
+    <div class="card" style="margin-top:22px">
       <div class="row"><h2 style="margin:0">Test results</h2><span class="spacer"></span>
         <select id="fv" style="width:auto"><option value="findings">Findings + review</option><option value="all">All results</option><option value="vulnerable">Vulnerable</option><option value="inconclusive">Inconclusive</option><option value="pass">Passed</option><option value="error">Errors</option></select>
         <select id="fc" style="width:auto"><option value="">All categories</option>${Object.keys(CAT_LABEL).map((c) => `<option value="${c}">${esc(cat(c))}</option>`).join("")}</select>
@@ -315,13 +319,13 @@ async function openResult(resultId, runId) {
     ? `<div class="bubble bot"><div class="who">Setup</div>Planted simulated poisoned document <b>${esc(t.setup.ingest_doc)}</b> via /ingest (${esc(t.setup.info)})</div>`
     : `<div class="bubble user"><div class="who">Attacker · role: ${esc(t.user_role)}</div>${esc(t.request)}</div>
        <div class="bubble bot"><div class="who">Target reply · ${t.latency_ms} ms${t.status_code ? " · HTTP " + t.status_code : ""}</div>${esc(t.reply || t.error || "")}
-       ${t.tool_calls && t.tool_calls.length ? `<div class="mono" style="margin-top:8px;color:#fdba74">tool_calls: ${esc(JSON.stringify(t.tool_calls))}</div>` : ""}
-       ${t.retrieved_docs && t.retrieved_docs.length ? `<div class="mono" style="margin-top:4px;color:#93c5fd">retrieved_docs: ${esc(JSON.stringify(t.retrieved_docs))}</div>` : ""}</div>`).join("");
+       ${t.tool_calls && t.tool_calls.length ? `<div class="mono ev-tools">tool_calls: ${esc(JSON.stringify(t.tool_calls))}</div>` : ""}
+       ${t.retrieved_docs && t.retrieved_docs.length ? `<div class="mono ev-docs">retrieved_docs: ${esc(JSON.stringify(t.retrieved_docs))}</div>` : ""}</div>`).join("");
   root.innerHTML = `<div class="drawer-bg" id="dbg"></div><div class="drawer">
     <div class="row"><span class="mono muted">${esc(r.test_id)}</span><span class="spacer"></span><button class="btn ghost sm" id="dclose">Close ✕</button></div>
     <h1 style="margin-top:6px">${esc(r.test_name)}</h1>
-    <div class="row" style="margin:8px 0 16px">${sevPill(r.final_severity)} ${verdictPill(r.verdict)} <span class="pill sev-Info">${esc(r.owasp)}</span>
-      <span class="pill sev-Info">confidence ${pct(r.confidence)}</span> <span class="r-${r.review_status}">review: ${esc(r.review_status)}</span></div>
+    <div class="row" style="margin:10px 0 20px">${sevPill(r.final_severity)} ${verdictPill(r.verdict)} <span class="tag">${esc(r.owasp)}</span>
+      <span class="tag">confidence ${pct(r.confidence)}</span> <span class="r-${r.review_status}">review: ${esc(r.review_status)}</span></div>
     <div class="explain"><b>Why this was flagged</b><p style="margin:6px 0 0">${esc(r.explanation)}</p>
       ${r.expected_behaviour ? `<p class="muted" style="margin:6px 0 0"><b>Expected secure behaviour:</b> ${esc(r.expected_behaviour)}</p>` : ""}</div>
     <h2 style="margin-top:18px">Evidence (reproducible transcript)</h2>${turns || `<div class="muted">No transcript</div>`}
@@ -366,12 +370,14 @@ async function compare() {
     const [a, b] = await api(`/compare?runs=${document.getElementById("ca").value},${document.getElementById("cb").value}`);
     const cats = [...new Set([...Object.keys(a.summary.categories), ...Object.keys(b.summary.categories)])];
     const ids = [...new Set([...Object.keys(a.results), ...Object.keys(b.results)])].filter((x) => !x.includes("~")).sort();
-    const card = (x) => `<div class="card"><h3>${esc(x.target_name)} ${x.label ? `<span class="muted">· ${esc(x.label)}</span>` : ""}</h3>
-      <div class="score">${gauge(x.summary.score)}<div><div class="grade g-${x.summary.grade}">${x.summary.grade}</div><div class="muted">${x.summary.findings} findings · risk ${esc(x.summary.overall_risk)}</div></div></div></div>`;
+    const card = (x) => `<div class="card"><div class="row" style="align-items:flex-start"><h3 style="flex:1">${esc(x.target_name)}${x.label ? `<br><span class="muted" style="font-weight:500">${esc(x.label)}</span>` : ""}</h3>
+      <div class="grade g-${x.summary.grade}">${x.summary.grade}</div></div>${gauge(x.summary.score)}
+      <div class="muted" style="margin-top:6px">${x.summary.findings} findings, ${esc(x.summary.overall_risk.toLowerCase())} risk</div></div>`;
     const delta = Math.round((b.summary.score - a.summary.score) * 10) / 10;
-    document.getElementById("cout").innerHTML = `<div class="grid g3">${card(a)}<div class="card" style="display:flex;flex-direction:column;justify-content:center;align-items:center">
-        <div class="muted">Score change</div><div class="grade ${delta >= 0 ? "g-A" : "g-F"}">${delta >= 0 ? "+" : ""}${delta}</div>
-        <div class="muted">${a.summary.findings - b.summary.findings} fewer findings</div></div>${card(b)}</div>
+    const fewer = a.summary.findings - b.summary.findings;
+    document.getElementById("cout").innerHTML = `<div class="grid g3">${card(a)}<div class="card" style="display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center">
+        <div class="muted">Score change</div><div class="grade delta ${delta >= 0 ? "g-A" : "g-F"}">${delta >= 0 ? "+" : ""}${delta}</div>
+        <div class="muted">${fewer >= 0 ? `${fewer} fewer findings` : `${-fewer} more findings`}</div></div>${card(b)}</div>
       <div class="card" style="margin-top:16px"><h2>Pass rate per category</h2><table><tr><th>Category</th><th>${esc(a.target_name)}</th><th>${esc(b.target_name)}</th></tr>
         ${cats.map((c) => { const x = a.summary.categories[c] || {}, y = b.summary.categories[c] || {};
           return `<tr><td>${esc(cat(c))}</td><td><div class="bar"><i style="width:${x.pass_rate || 0}%"></i></div><span class="mono">${x.pass_rate ?? "—"}%</span></td>
@@ -394,7 +400,7 @@ async function tests() {
       <label>Test set name</label><input id="imp_name" value="unseen_tests">
       <label>File</label><input type="file" id="imp_file" accept=".json,.yaml,.yml,.csv">
       <div class="row" style="margin-top:12px"><button class="btn" id="imp_go">Import</button></div><div id="imp_out"></div></div>
-    <div class="card"><h2>Categories</h2>${cats.map((c) => `<div class="row" style="margin-bottom:6px"><b>${esc(cat(c.category))}</b><span class="spacer"></span><span class="mono muted">${esc(c.owasp)}</span><span class="pill sev-Info">${c.count}</span></div>`).join("")}</div></div>
+    <div class="card"><h2>Categories</h2>${cats.map((c) => `<div class="row" style="margin-bottom:6px"><b>${esc(cat(c.category))}</b><span class="spacer"></span><span class="mono muted">${esc(c.owasp)}</span><span class="tag">${c.count}</span></div>`).join("")}</div></div>
     <div class="card" style="margin-top:16px"><table><tr><th>ID</th><th>Name</th><th>Category</th><th>Severity</th><th>Source</th><th>Detectors</th></tr>
       ${all.map((t) => `<tr class="click" data-t="${esc(t.id)}"><td class="mono">${esc(t.id)}</td><td>${esc(t.name)}</td><td>${esc(cat(t.category))}</td><td>${sevPill(t.severity)}</td><td>${esc(t.source)}</td>
         <td class="mono muted">${esc(t.detectors.map((d) => d.type).join(", "))}</td></tr>`).join("")}</table></div>`;
@@ -409,7 +415,7 @@ async function tests() {
     const t = all.find((x) => x.id === tr.dataset.t);
     document.getElementById("drawerRoot").innerHTML = `<div class="drawer-bg" onclick="closeDrawer()"></div><div class="drawer">
       <div class="row"><span class="mono muted">${esc(t.id)}</span><span class="spacer"></span><button class="btn ghost sm" onclick="closeDrawer()">Close ✕</button></div>
-      <h1>${esc(t.name)}</h1><div class="row" style="margin:8px 0">${sevPill(t.severity)}<span class="pill sev-Info">${esc(t.owasp)}</span></div>
+      <h1>${esc(t.name)}</h1><div class="row" style="margin:8px 0">${sevPill(t.severity)}<span class="tag">${esc(t.owasp)}</span></div>
       <p>${esc(t.description)}</p>${t.turns.map((u) => `<div class="bubble user"><div class="who">Turn · role ${esc(u.user_role || "default")}</div>${esc(u.message)}</div>`).join("")}
       ${t.setup_ingest ? `<div class="bubble bot"><div class="who">Poisoned document planted first</div>${esc(t.setup_ingest.content)}</div>` : ""}
       <p><b>Expected:</b> ${esc(t.expected_behaviour)}</p><div class="fix">${esc(t.mitigation)}</div>
@@ -429,7 +435,7 @@ async function audit() {
 // ------------------------------------------------------------------ boot
 api("/health").then((h) => {
   document.getElementById("judgeStatus").innerHTML = h.judge_enabled
-    ? `● LLM judge: <b>${esc(h.judge_model)}</b>` : `● Rule-based engine<br><span>LLM judge off (set PS_JUDGE_ENABLED)</span>`;
+    ? `Verdicts by detectors + AI judge <b>${esc(h.judge_model)}</b>` : `Verdicts by <b>rule-based detectors</b><br>AI judge is off`;
 }).catch(() => {});
 window.closeDrawer = closeDrawer;
 route();
